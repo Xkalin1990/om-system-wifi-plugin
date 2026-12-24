@@ -1,4 +1,4 @@
-# OM-SYSTEM WIFI Plugin (`mario.om-system-wifi`)
+# OM-SYSTEM WIFI Plugin (`om-system-wifi`)
 
 An Omarchy shell bar plugin and floating photo browser for connecting directly to **OM System** (and compatible **Olympus**) cameras over Wi-Fi to browse, preview, select, and download JPEG and RAW (`.ORF`) photos—no mobile app or card reader required.
 
@@ -48,16 +48,16 @@ The built-in Wi-Fi scanner automatically detects networks matching:
 - `zenity` *(optional, for the Settings folder picker)*
 
 ## Install Locally
-Place this directory at `~/.config/omarchy/plugins/mario.om-system-wifi/`, then run:
+Place this directory at `~/.config/omarchy/plugins/om-system-wifi/`, then run:
 
 ```bash
-omarchy plugin validate ~/.config/omarchy/plugins/mario.om-system-wifi
-omarchy bar put mario.om-system-wifi --section right
+omarchy plugin validate ~/.config/omarchy/plugins/om-system-wifi
+omarchy bar put om-system-wifi --section right
 ```
 
 ## Troubleshooting / Firmware Probe
 If a camera connects over Wi-Fi but photos fail to list or preview, run this while connected to the camera's hotspot to inspect its raw HTTP responses:
 
 ```bash
-python3 ~/.config/omarchy/plugins/mario.om-system-wifi/scripts/om_system_wifi_cli.py probe
+python3 ~/.config/omarchy/plugins/om-system-wifi/scripts/om_system_wifi_cli.py probe
 ```

@@ -8,7 +8,7 @@ import qs.Ui
 
 BarWidget {
   id: root
-  moduleName: "mario.om-system-wifi"
+  moduleName: "om-system-wifi"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 

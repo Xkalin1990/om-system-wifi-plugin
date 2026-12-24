@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OM-SYSTEM WIFI helper for the mario.om-system-wifi Omarchy shell plugin."""
+"""OM-SYSTEM WIFI helper for the om-system-wifi Omarchy shell plugin."""
 
 from __future__ import annotations
 

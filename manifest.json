@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "mario.om-system-wifi",
+  "id": "om-system-wifi",
   "name": "OM-SYSTEM WIFI",
   "version": "1.0.0",
-  "author": "mario",
+  "author": "Xkalin1990",
   "description": "Connect to OM System and compatible Olympus cameras over Wi-Fi to browse, preview, and download photos.",
   "kinds": [
     "bar-widget"
