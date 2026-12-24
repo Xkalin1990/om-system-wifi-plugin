@@ -25,6 +25,8 @@ BarWidget {
   property string cameraSsid: ""
   property string cameraModel: ""
   property string destDir: Quickshell.env("HOME") + "/Pictures/OM-3"
+  property string jpgDir: Quickshell.env("HOME") + "/Pictures/OM-3/JPG"
+  property string rawDir: Quickshell.env("HOME") + "/Pictures/OM-3/RAW"
   property bool splitFolders: false
   property string errorMessage: ""
   property string statusNote: ""
@@ -69,7 +71,10 @@ BarWidget {
       root.cameraModel = data.model || ""
       root.foundCameras = data.cameras || []
       root.savedSsids = data.savedSsids || []
-      if (data.defaultDest) root.destDir = data.defaultDest
+      if (data.destDir) root.destDir = data.destDir
+      else if (data.defaultDest) root.destDir = data.defaultDest
+      if (data.jpgDir) root.jpgDir = data.jpgDir
+      if (data.rawDir) root.rawDir = data.rawDir
       if (data.splitFolders !== undefined) root.splitFolders = !!data.splitFolders
       if (root.foundCameras.length > 0 && !root.cameraSsid) {
         root.cameraSsid = root.foundCameras[0].ssid
@@ -130,9 +135,24 @@ BarWidget {
     runHelper(["set-config", "--split-folders", enabledVal ? "true" : "false"], null)
   }
 
+  function saveDownloadSettings(splitVal, newDest, newJpg, newRaw) {
+    root.splitFolders = !!splitVal
+    if (newDest && newDest.length > 0) root.destDir = newDest
+    if (newJpg && newJpg.length > 0) root.jpgDir = newJpg
+    if (newRaw && newRaw.length > 0) root.rawDir = newRaw
+    runHelper([
+      "set-config",
+      "--split-folders", root.splitFolders ? "true" : "false",
+      "--dest-dir", root.destDir,
+      "--jpg-dir", root.jpgDir,
+      "--raw-dir", root.rawDir
+    ], null)
+  }
+
   function openBrowser() {
     root.popupOpen = false
     root.browserOpen = true
+    root.checkStatus(false)
     galleryWindow.refreshPhotos()
   }
 
@@ -305,7 +325,7 @@ BarWidget {
           width: parent.width
           elide: Text.ElideMiddle
           text: root.splitFolders
-            ? strings.t("status.destSplit").arg(root.destDir)
+            ? strings.t("status.destSplit").arg(root.jpgDir).arg(root.rawDir)
             : strings.t("status.dest").arg(root.destDir)
           color: Qt.darker(Commons.Color.popups.text, 1.4)
           font.family: Style.font.family
@@ -406,6 +426,8 @@ BarWidget {
     open: root.browserOpen
     helperPath: root.helperPath
     destDir: root.destDir
+    jpgDir: root.jpgDir
+    rawDir: root.rawDir
     splitFolders: root.splitFolders
     cameraConnected: root.isConnected
     cameraModel: root.cameraModel
@@ -413,5 +435,8 @@ BarWidget {
     onCloseRequested: root.browserOpen = false
     onConnectionCheckRequested: root.checkStatus(false)
     onSplitFoldersToggled: function(val) { root.setSplitFolders(val) }
+    onSettingsSaved: function(splitVal, newDest, newJpg, newRaw) {
+      root.saveDownloadSettings(splitVal, newDest, newJpg, newRaw)
+    }
   }
 }

@@ -10,7 +10,9 @@ An Omarchy shell bar plugin and floating photo browser for connecting directly t
   - **Ctrl+click** any card to toggle selection directly.
   - **Shift+click** to select a range of photos.
   - Click the corner check pill, or press `Space` while previewing.
-- **Preview & transfer:** Full-window preview overlay with keyboard navigation (`←`/`→`, `Space`, `Esc`), single-file download, optional **Split RAW/JPG** toggle (saves to `JPG/` and `RAW/` subfolders, persisted across reloads), streaming per-file progress bar, and completion toast.
+- **Preview & transfer:** Full-window preview overlay with keyboard navigation (`←`/`→`, `Space`, `Esc`), single-file download, streaming per-file progress bar, and completion toast.
+- **Settings menu (in browser):** Choose combined download folder or separate **JPG** and **RAW** folders with a `zenity` folder picker, plus a direct **Split JPG & RAW** vs **One folder** toggle (persisted in `~/.cache/om3-plugin/settings.json`).
+- **Overwrite guard:** Already-downloaded photos show a **Saved** badge with their select toggle disabled and are skipped during downloads by default (never silently overwritten).
 
 ## Requirements
 - Omarchy shell (Quickshell)

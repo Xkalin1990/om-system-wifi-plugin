@@ -42,21 +42,43 @@ SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 def load_settings() -> dict[str, Any]:
-    defaults: dict[str, Any] = {"splitFolders": False}
+    defaults: dict[str, Any] = {
+        "splitFolders": False,
+        "destDir": str(DEFAULT_DEST),
+        "jpgDir": str(DEFAULT_DEST / "JPG"),
+        "rawDir": str(DEFAULT_DEST / "RAW"),
+    }
     if not SETTINGS_FILE.exists():
         return defaults
     try:
         data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             defaults["splitFolders"] = bool(data.get("splitFolders", False))
+            for key in ("destDir", "jpgDir", "rawDir"):
+                val = data.get(key)
+                if isinstance(val, str) and val.strip():
+                    defaults[key] = str(Path(val.strip()).expanduser())
     except Exception:
         pass
     return defaults
 
 
-def save_settings(split_folders: bool) -> dict[str, Any]:
+def save_settings(
+    split_folders: bool | None = None,
+    dest_dir: str | None = None,
+    jpg_dir: str | None = None,
+    raw_dir: str | None = None,
+) -> dict[str, Any]:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    data = {"splitFolders": bool(split_folders)}
+    data = load_settings()
+    if split_folders is not None:
+        data["splitFolders"] = bool(split_folders)
+    if dest_dir is not None and dest_dir.strip():
+        data["destDir"] = str(Path(dest_dir.strip()).expanduser())
+    if jpg_dir is not None and jpg_dir.strip():
+        data["jpgDir"] = str(Path(jpg_dir.strip()).expanduser())
+    if raw_dir is not None and raw_dir.strip():
+        data["rawDir"] = str(Path(raw_dir.strip()).expanduser())
     SETTINGS_FILE.write_text(json.dumps(data), encoding="utf-8")
     return data
 
@@ -308,7 +330,10 @@ def cmd_status(args: argparse.Namespace) -> None:
         "cameras": cameras,
         "savedSsids": saved_ssids,
         "prevWifi": prev_wifi,
-        "defaultDest": str(DEFAULT_DEST),
+        "defaultDest": settings["destDir"],
+        "destDir": settings["destDir"],
+        "jpgDir": settings["jpgDir"],
+        "rawDir": settings["rawDir"],
         "splitFolders": settings["splitFolders"],
     })
 
@@ -376,6 +401,36 @@ def cmd_probe(_args: argparse.Namespace) -> None:
     emit({"ok": True, "probe": out})
 
 
+def is_already_downloaded(
+    name: str,
+    dest: Path,
+    jpg_dir: Path,
+    raw_dir: Path,
+    split_folders: bool,
+) -> bool:
+    ext = posixpath.splitext(name)[1].lower()
+    target_dir = dest
+    if split_folders:
+        if ext in {".orf", ".ori"}:
+            target_dir = raw_dir
+        elif ext in {".jpg", ".jpeg"}:
+            target_dir = jpg_dir
+    return (target_dir / name).exists()
+
+
+def cmd_existing(args: argparse.Namespace) -> None:
+    settings = load_settings()
+    dest = Path(args.dest or settings["destDir"]).expanduser().resolve()
+    jpg_dir = Path(args.jpg_dir or settings["jpgDir"]).expanduser().resolve()
+    raw_dir = Path(args.raw_dir or settings["rawDir"]).expanduser().resolve()
+    split_folders = bool(args.split_folders)
+    existing: list[str] = []
+    for name in args.names:
+        if SAFE_NAME_RE.match(name) and is_already_downloaded(name, dest, jpg_dir, raw_dir, split_folders):
+            existing.append(name)
+    emit({"ok": True, "existing": existing})
+
+
 def cmd_list(_args: argparse.Namespace) -> None:
     if requests is None:
         emit({"ok": False, "error": "Python requests library is not installed."}, 1)
@@ -411,8 +466,14 @@ def cmd_list(_args: argparse.Namespace) -> None:
                 items.append(f)
 
     items.sort(key=lambda x: x["sortKey"], reverse=True)
+    settings = load_settings()
+    dest = Path(settings["destDir"]).expanduser().resolve()
+    jpg_dir = Path(settings["jpgDir"]).expanduser().resolve()
+    raw_dir = Path(settings["rawDir"]).expanduser().resolve()
+    split_folders = bool(settings["splitFolders"])
     for item in items:
         item.pop("sortKey", None)
+        item["downloaded"] = is_already_downloaded(item["name"], dest, jpg_dir, raw_dir, split_folders)
     emit({"ok": True, "items": items[:MAX_ITEMS], "count": len(items)})
 
 
@@ -466,10 +527,15 @@ def cmd_preview(args: argparse.Namespace) -> None:
 def cmd_download(args: argparse.Namespace) -> None:
     if requests is None:
         emit({"ok": False, "error": "Python requests library is not installed."}, 1)
-    dest = Path(args.dest).expanduser().resolve()
-    dest.mkdir(parents=True, exist_ok=True)
+    settings = load_settings()
+    dest = Path(args.dest or settings["destDir"]).expanduser().resolve()
+    jpg_dir = Path(args.jpg_dir or settings["jpgDir"]).expanduser().resolve()
+    raw_dir = Path(args.raw_dir or settings["rawDir"]).expanduser().resolve()
     split_folders = bool(args.split_folders)
+    overwrite = bool(args.overwrite)
+    dest.mkdir(parents=True, exist_ok=True)
     downloaded: list[str] = []
+    skipped: list[str] = []
     errors: list[dict[str, str]] = []
     total = len(args.paths)
 
@@ -485,13 +551,24 @@ def cmd_download(args: argparse.Namespace) -> None:
         target_dir = dest
         if split_folders:
             if ext in {".orf", ".ori"}:
-                target_dir = (dest / "RAW").resolve()
+                target_dir = raw_dir
             elif ext in {".jpg", ".jpeg"}:
-                target_dir = (dest / "JPG").resolve()
+                target_dir = jpg_dir
             target_dir.mkdir(parents=True, exist_ok=True)
         target = (target_dir / name).resolve()
         if target.parent != target_dir:
             errors.append({"path": rpath, "error": "Destination escape blocked"})
+            continue
+        if target.exists() and not overwrite:
+            skipped.append(name)
+            if args.stream:
+                print(json.dumps({
+                    "event": "progress",
+                    "done": idx,
+                    "total": total,
+                    "file": name,
+                    "pct": round((idx / max(1, total)) * 100),
+                }), flush=True)
             continue
         if args.stream:
             print(json.dumps({
@@ -521,16 +598,25 @@ def cmd_download(args: argparse.Namespace) -> None:
 
     emit({
         "event": "done",
-        "ok": len(errors) == 0 or len(downloaded) > 0,
+        "ok": len(errors) == 0 or len(downloaded) > 0 or len(skipped) > 0,
         "dest": str(dest),
         "splitFolders": split_folders,
         "downloaded": downloaded,
+        "skipped": skipped,
         "errors": errors,
     })
 
 
 def cmd_set_config(args: argparse.Namespace) -> None:
-    data = save_settings(args.split_folders == "true")
+    sf: bool | None = None
+    if args.split_folders is not None:
+        sf = args.split_folders == "true"
+    data = save_settings(
+        split_folders=sf,
+        dest_dir=args.dest_dir,
+        jpg_dir=args.jpg_dir,
+        raw_dir=args.raw_dir,
+    )
     emit({"ok": True, **data})
 
 
@@ -565,14 +651,28 @@ def main() -> None:
     p_preview.set_defaults(func=cmd_preview)
 
     p_dl = sub.add_parser("download")
-    p_dl.add_argument("--dest", default=str(DEFAULT_DEST))
+    p_dl.add_argument("--dest", default="")
+    p_dl.add_argument("--jpg-dir", default="")
+    p_dl.add_argument("--raw-dir", default="")
     p_dl.add_argument("--stream", action="store_true")
     p_dl.add_argument("--split-folders", action="store_true")
+    p_dl.add_argument("--overwrite", action="store_true")
     p_dl.add_argument("--paths", nargs="+", required=True)
     p_dl.set_defaults(func=cmd_download)
 
+    p_ex = sub.add_parser("existing")
+    p_ex.add_argument("--dest", default="")
+    p_ex.add_argument("--jpg-dir", default="")
+    p_ex.add_argument("--raw-dir", default="")
+    p_ex.add_argument("--split-folders", action="store_true")
+    p_ex.add_argument("--names", nargs="+", required=True)
+    p_ex.set_defaults(func=cmd_existing)
+
     p_cfg = sub.add_parser("set-config")
-    p_cfg.add_argument("--split-folders", choices=["true", "false"], required=True)
+    p_cfg.add_argument("--split-folders", choices=["true", "false"], default=None)
+    p_cfg.add_argument("--dest-dir", default=None)
+    p_cfg.add_argument("--jpg-dir", default=None)
+    p_cfg.add_argument("--raw-dir", default=None)
     p_cfg.set_defaults(func=cmd_set_config)
 
     args = parser.parse_args()

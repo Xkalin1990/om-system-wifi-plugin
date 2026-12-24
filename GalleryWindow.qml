@@ -13,6 +13,8 @@ FloatingWindow {
   property bool open: false
   property string helperPath: ""
   property string destDir: Quickshell.env("HOME") + "/Pictures/OM-3"
+  property string jpgDir: Quickshell.env("HOME") + "/Pictures/OM-3/JPG"
+  property string rawDir: Quickshell.env("HOME") + "/Pictures/OM-3/RAW"
   property bool splitFolders: false
   property bool cameraConnected: false
   property string cameraModel: ""
@@ -21,6 +23,7 @@ FloatingWindow {
   signal closeRequested()
   signal connectionCheckRequested()
   signal splitFoldersToggled(bool enabledVal)
+  signal settingsSaved(bool splitVal, string destPath, string jpgPath, string rawPath)
 
   visible: open
   title: strings ? strings.t("gallery.title") : "OM-3 Photo Browser"
@@ -39,6 +42,7 @@ FloatingWindow {
   property var allPhotos: []
   property var filteredPhotos: []
   property var thumbMap: ({})
+  property var downloadedNames: ({})
   property var selectedPaths: ({})
   property int selectedCount: 0
   property bool selectMode: false
@@ -64,6 +68,14 @@ FloatingWindow {
   property int previewIndex: -1
   property string previewLocalPath: ""
   property bool loadingPreview: false
+
+  // Settings overlay state
+  property bool settingsOpen: false
+  property bool draftSplitFolders: false
+  property string draftDestDir: ""
+  property string draftJpgDir: ""
+  property string draftRawDir: ""
+  property string browseTargetField: "" // "dest" | "jpg" | "raw"
 
   readonly property var currentPhoto: (previewIndex >= 0 && previewIndex < filteredPhotos.length)
     ? filteredPhotos[previewIndex]
@@ -105,7 +117,26 @@ FloatingWindow {
     selectedCount = count
   }
 
-  function toggleSelect(path, idx) {
+  function isSavedName(name) {
+    return !!(name && downloadedNames[name])
+  }
+
+  function refreshExistingCheck(splitVal, destVal, jpgVal, rawVal) {
+    if (allPhotos.length === 0 || existingProc.running) return
+    var names = []
+    for (var i = 0; i < allPhotos.length; i++) {
+      names.push(allPhotos[i].name)
+    }
+    var args = ["python3", helperPath, "existing"]
+    if (splitVal) args.push("--split-folders")
+    args.push("--dest", destVal, "--jpg-dir", jpgVal, "--raw-dir", rawVal, "--names")
+    existingProc._buf = ""
+    existingProc.command = args.concat(names)
+    existingProc.running = true
+  }
+
+  function toggleSelect(path, idx, name) {
+    if (isSavedName(name)) return
     var next = Object.assign({}, selectedPaths)
     if (next[path]) delete next[path]
     else next[path] = true
@@ -116,24 +147,85 @@ FloatingWindow {
 
   function selectRange(toIdx) {
     if (toIdx < 0 || toIdx >= filteredPhotos.length) return
-    var fromIdx = lastSelectedIndex >= 0 && lastSelectedIndex < filteredPhotos.length
-      ? lastSelectedIndex
-      : toIdx
-    var start = Math.min(fromIdx, toIdx)
-    var end = Math.max(fromIdx, toIdx)
     var next = Object.assign({}, selectedPaths)
-    for (var i = start; i <= end; i++) {
-      next[filteredPhotos[i].path] = true
+    if (lastSelectedIndex < 0 || lastSelectedIndex >= filteredPhotos.length) {
+      var single = filteredPhotos[toIdx]
+      if (!isSavedName(single.name)) next[single.path] = true
+    } else {
+      var start = Math.min(lastSelectedIndex, toIdx)
+      var end = Math.max(lastSelectedIndex, toIdx)
+      for (var i = start; i <= end; i++) {
+        if (!isSavedName(filteredPhotos[i].name)) {
+          next[filteredPhotos[i].path] = true
+        }
+      }
     }
     selectedPaths = next
     lastSelectedIndex = toIdx
     updateSelectedCount()
   }
 
+  function openSettings() {
+    draftSplitFolders = win.splitFolders
+    draftDestDir = win.destDir
+    draftJpgDir = win.jpgDir
+    draftRawDir = win.rawDir
+    destInput.text = win.destDir
+    jpgInput.text = win.jpgDir
+    rawInput.text = win.rawDir
+    settingsOpen = true
+  }
+
+  function closeSettings() {
+    settingsOpen = false
+  }
+
+  function browseFolder(targetKey) {
+    if (folderPickerProc.running) return
+    browseTargetField = targetKey
+    var current = targetKey === "jpg"
+      ? jpgInput.text
+      : targetKey === "raw"
+        ? rawInput.text
+        : destInput.text
+    var title = targetKey === "jpg"
+      ? "Select JPG Download Folder"
+      : targetKey === "raw"
+        ? "Select RAW Download Folder"
+        : "Select Download Folder"
+    folderPickerProc._buf = ""
+    folderPickerProc.command = [
+      "zenity", "--file-selection", "--directory",
+      "--title=" + title,
+      "--filename=" + (current || (Quickshell.env("HOME") + "/Pictures/")) + "/"
+    ]
+    folderPickerProc.running = true
+  }
+
+  function applySettings() {
+    var d = destInput.text.trim() || (Quickshell.env("HOME") + "/Pictures/OM-3")
+    var j = jpgInput.text.trim() || (d + "/JPG")
+    var r = rawInput.text.trim() || (d + "/RAW")
+    win.settingsSaved(draftSplitFolders, d, j, r)
+    win.settingsOpen = false
+    win.showToast("✓  " + tr("settings.saved"))
+    win.refreshExistingCheck(draftSplitFolders, d, j, r)
+  }
+
+  function resetSettingsDefaults() {
+    var base = Quickshell.env("HOME") + "/Pictures/OM-3"
+    draftSplitFolders = false
+    destInput.text = base
+    jpgInput.text = base + "/JPG"
+    rawInput.text = base + "/RAW"
+  }
+
   function selectAllFiltered() {
     var next = Object.assign({}, selectedPaths)
     for (var i = 0; i < filteredPhotos.length; i++) {
-      next[filteredPhotos[i].path] = true
+      if (!isSavedName(filteredPhotos[i].name)) {
+        next[filteredPhotos[i].path] = true
+      }
     }
     selectedPaths = next
     updateSelectedCount()
@@ -181,6 +273,7 @@ FloatingWindow {
   function openPreview(idx) {
     if (idx < 0 || idx >= filteredPhotos.length) return
     previewIndex = idx
+    lastSelectedIndex = idx
     previewOpen = true
     previewLocalPath = ""
     loadingPreview = true
@@ -210,7 +303,7 @@ FloatingWindow {
     dlProc._err = ""
     var args = ["python3", helperPath, "download", "--stream"]
     if (win.splitFolders) args.push("--split-folders")
-    args.push("--dest", destDir, "--paths")
+    args.push("--dest", destDir, "--jpg-dir", jpgDir, "--raw-dir", rawDir, "--paths")
     dlProc.command = args.concat(paths)
     dlProc.running = true
   }
@@ -247,6 +340,11 @@ FloatingWindow {
         return
       }
       win.allPhotos = data.items || []
+      var saved = {}
+      for (var i = 0; i < win.allPhotos.length; i++) {
+        if (win.allPhotos[i].downloaded) saved[win.allPhotos[i].name] = true
+      }
+      win.downloadedNames = saved
       win.applyFilter()
       win.statusMessage = strings
         ? strings.tn("gallery.photos", win.allPhotos.length).arg(Commons.I18n.formatNumber(win.allPhotos.length))
@@ -326,10 +424,31 @@ FloatingWindow {
         return
       }
       win.downloadPct = 100
-      var n = (data.downloaded || []).length
-      var doneLabel = strings
-        ? strings.tn("gallery.downloaded", n).arg(Commons.I18n.formatNumber(n))
-        : ("Downloaded " + n)
+      var downloadedList = data.downloaded || []
+      var skippedList = data.skipped || []
+      var n = downloadedList.length
+      var nextSaved = Object.assign({}, win.downloadedNames)
+      for (var i = 0; i < downloadedList.length; i++) {
+        var fp = String(downloadedList[i])
+        var base = fp.substring(fp.lastIndexOf("/") + 1)
+        if (base) nextSaved[base] = true
+      }
+      for (var j = 0; j < skippedList.length; j++) {
+        nextSaved[String(skippedList[j])] = true
+      }
+      win.downloadedNames = nextSaved
+      var parts = []
+      if (n > 0) {
+        parts.push(strings
+          ? strings.tn("gallery.downloaded", n).arg(Commons.I18n.formatNumber(n))
+          : ("Downloaded " + n))
+      }
+      if (skippedList.length > 0) {
+        parts.push(strings
+          ? strings.tn("gallery.skipped", skippedList.length).arg(Commons.I18n.formatNumber(skippedList.length))
+          : ("Skipped " + skippedList.length + " already downloaded"))
+      }
+      var doneLabel = parts.length > 0 ? parts.join(" · ") : "Nothing new to download"
       win.statusMessage = doneLabel
       win.showToast("✓  " + doneLabel)
       if ((data.errors || []).length > 0) {
@@ -340,12 +459,63 @@ FloatingWindow {
     }
   }
 
+  Process {
+    id: existingProc
+    property string _buf: ""
+    stdout: SplitParser { onRead: function(line) { existingProc._buf += line } }
+    onExited: function(code) {
+      if (code === 0) {
+        try {
+          var data = JSON.parse(existingProc._buf.trim())
+          if (data && data.ok && data.existing) {
+            var nextSaved = {}
+            for (var i = 0; i < data.existing.length; i++) {
+              nextSaved[data.existing[i]] = true
+            }
+            win.downloadedNames = nextSaved
+            var nextSel = {}
+            for (var k in win.selectedPaths) {
+              if (!win.selectedPaths[k]) continue
+              var base = k.substring(k.lastIndexOf("/") + 1)
+              if (!nextSaved[base]) nextSel[k] = true
+            }
+            win.selectedPaths = nextSel
+            win.updateSelectedCount()
+          }
+        } catch (e) {}
+      }
+      existingProc._buf = ""
+    }
+  }
+
+  Process {
+    id: folderPickerProc
+    property string _buf: ""
+    stdout: SplitParser { onRead: function(line) { folderPickerProc._buf += line } }
+    onExited: function(code) {
+      if (code === 0) {
+        var picked = folderPickerProc._buf.trim()
+        if (picked.length > 0) {
+          if (win.browseTargetField === "jpg") jpgInput.text = picked
+          else if (win.browseTargetField === "raw") rawInput.text = picked
+          else destInput.text = picked
+        }
+      }
+      folderPickerProc._buf = ""
+    }
+  }
+
   FocusScope {
     anchors.fill: parent
     focus: true
 
     Keys.onPressed: function(event) {
-      if (win.previewOpen) {
+      if (win.settingsOpen) {
+        if (event.key === Qt.Key_Escape) {
+          win.closeSettings()
+          event.accepted = true
+        }
+      } else if (win.previewOpen) {
         if (event.key === Qt.Key_Escape) {
           win.closePreview()
           event.accepted = true
@@ -356,7 +526,9 @@ FloatingWindow {
           if (win.previewIndex < win.filteredPhotos.length - 1) win.openPreview(win.previewIndex + 1)
           event.accepted = true
         } else if (event.key === Qt.Key_Space) {
-          if (win.currentPhoto) win.toggleSelect(win.currentPhoto.path, win.previewIndex)
+          if (win.currentPhoto && !win.isSavedName(win.currentPhoto.name)) {
+            win.toggleSelect(win.currentPhoto.path, win.previewIndex, win.currentPhoto.name)
+          }
           event.accepted = true
         }
       } else if (event.key === Qt.Key_Escape) {
@@ -473,6 +645,13 @@ FloatingWindow {
           enabled: !win.loadingList
           onClicked: win.refreshPhotos()
         }
+
+        Button {
+          bordered: true
+          iconText: "󰒓"
+          tooltipText: tr("action.settings")
+          onClicked: win.openSettings()
+        }
       }
 
       // Secondary selection/action strip
@@ -578,7 +757,8 @@ FloatingWindow {
             width: grid.cellWidth
             height: grid.cellHeight
 
-            readonly property bool isSel: !!win.selectedPaths[modelData.path]
+            readonly property bool isSaved: !!win.downloadedNames[modelData.name]
+            readonly property bool isSel: !isSaved && !!win.selectedPaths[modelData.path]
             readonly property string thumbSrc: win.thumbMap[modelData.path] || ""
             property bool isHovered: false
 
@@ -635,41 +815,47 @@ FloatingWindow {
                     font.pixelSize: Style.font.subtitle
                   }
 
-                  // Selection check pill (top-left)
+                  // Selection check pill (top-left) — inactive for already-downloaded photos
                   Rectangle {
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.margins: Style.space(6)
-                    width: Style.space(22)
+                    width: cellRoot.isSaved ? (savedLbl.implicitWidth + Style.space(12)) : Style.space(22)
                     height: Style.space(22)
                     radius: Style.space(11)
-                    color: isSel ? Commons.Color.accent : Qt.rgba(0, 0, 0, cellRoot.isHovered ? 0.55 : 0.35)
+                    color: cellRoot.isSaved
+                      ? Qt.rgba(0, 0, 0, 0.62)
+                      : isSel ? Commons.Color.accent : Qt.rgba(0, 0, 0, cellRoot.isHovered ? 0.55 : 0.35)
                     border.width: 1
-                    border.color: isSel ? Commons.Color.accent : Qt.rgba(1, 1, 1, 0.55)
-                    opacity: isSel || cellRoot.isHovered || win.selectMode ? 1 : 0.72
+                    border.color: cellRoot.isSaved
+                      ? Qt.rgba(1, 1, 1, 0.25)
+                      : isSel ? Commons.Color.accent : Qt.rgba(1, 1, 1, 0.55)
+                    opacity: cellRoot.isSaved ? 0.8 : (isSel || cellRoot.isHovered || win.selectMode ? 1 : 0.72)
                     Behavior on color { ColorAnimation { duration: Style.duration(120) } }
                     Behavior on opacity { NumberAnimation { duration: Style.duration(140) } }
 
                     Text {
+                      id: savedLbl
                       anchors.centerIn: parent
                       textFormat: Text.PlainText
-                      text: "✓"
-                      visible: isSel
-                      color: Commons.Color.background
+                      text: cellRoot.isSaved ? ("✓ " + tr("badge.saved")) : "✓"
+                      visible: cellRoot.isSaved || isSel
+                      color: cellRoot.isSaved ? Qt.rgba(1, 1, 1, 0.78) : Commons.Color.background
                       font.family: Style.font.family
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: Math.max(9, Style.font.caption - (cellRoot.isSaved ? 1 : 0))
                       font.bold: true
                     }
 
                     MouseArea {
                       anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
+                      enabled: !cellRoot.isSaved
+                      cursorShape: cellRoot.isSaved ? Qt.ArrowCursor : Qt.PointingHandCursor
                       onClicked: function(mouse) {
                         mouse.accepted = true
                         if (mouse.modifiers & Qt.ShiftModifier) {
                           win.selectRange(index)
                         } else {
-                          win.toggleSelect(modelData.path, index)
+                          win.toggleSelect(modelData.path, index, modelData.name)
                         }
                       }
                     }
@@ -734,7 +920,9 @@ FloatingWindow {
                   if (mouse.modifiers & Qt.ShiftModifier) {
                     win.selectRange(index)
                   } else if (win.selectMode || (mouse.modifiers & Qt.ControlModifier)) {
-                    win.toggleSelect(modelData.path, index)
+                    if (!cellRoot.isSaved) {
+                      win.toggleSelect(modelData.path, index, modelData.name)
+                    }
                   } else {
                     win.openPreview(index)
                   }
@@ -830,7 +1018,7 @@ FloatingWindow {
         Layout.fillWidth: true
         elide: Text.ElideMiddle
         text: win.splitFolders
-          ? tr("status.destSplit").arg(win.destDir)
+          ? tr("status.destSplit").arg(win.jpgDir).arg(win.rawDir)
           : tr("status.dest").arg(win.destDir)
         color: Qt.darker(Commons.Color.foreground, 1.6)
         font.family: Style.font.family
@@ -907,16 +1095,23 @@ FloatingWindow {
           Button {
             bordered: true
             selected: win.currentPhoto ? !!win.selectedPaths[win.currentPhoto.path] : false
-            text: (win.currentPhoto && win.selectedPaths[win.currentPhoto.path]) ? "✓ Selected" : "Select"
+            enabled: !!win.currentPhoto && !win.isSavedName(win.currentPhoto.name)
+            text: (win.currentPhoto && win.isSavedName(win.currentPhoto.name))
+              ? ("✓ " + tr("badge.saved"))
+              : (win.currentPhoto && win.selectedPaths[win.currentPhoto.path]) ? "✓ Selected" : "Select"
             onClicked: {
-              if (win.currentPhoto) win.toggleSelect(win.currentPhoto.path, win.previewIndex)
+              if (win.currentPhoto && !win.isSavedName(win.currentPhoto.name)) {
+                win.toggleSelect(win.currentPhoto.path, win.previewIndex, win.currentPhoto.name)
+              }
             }
           }
 
           Button {
             bordered: true
-            text: tr("action.download")
-            enabled: !!win.currentPhoto && !win.downloading
+            text: (win.currentPhoto && win.isSavedName(win.currentPhoto.name))
+              ? tr("action.alreadySaved")
+              : tr("action.download")
+            enabled: !!win.currentPhoto && !win.downloading && !win.isSavedName(win.currentPhoto.name)
             onClicked: {
               if (win.currentPhoto) win.downloadPaths([win.currentPhoto.path])
             }
@@ -975,6 +1170,229 @@ FloatingWindow {
           color: Qt.darker(Commons.Color.foreground, 1.6)
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
+        }
+      }
+    }
+
+    // Settings overlay modal
+    Rectangle {
+      id: settingsOverlay
+      anchors.fill: parent
+      color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.92)
+      opacity: win.settingsOpen ? 1 : 0
+      visible: opacity > 0.01
+      Behavior on opacity { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+
+      MouseArea {
+        anchors.fill: parent
+        onClicked: win.closeSettings()
+      }
+
+      Rectangle {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Style.space(64), Style.space(560))
+        implicitHeight: settingsCol.implicitHeight + Style.space(40)
+        radius: Style.space(12)
+        color: Commons.Color.background
+        border.width: 1
+        border.color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.18)
+        scale: win.settingsOpen ? 1 : 0.96
+        Behavior on scale {
+          NumberAnimation { duration: Style.duration(170); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+        }
+
+        // Prevent clicks inside card from dismissing overlay
+        MouseArea { anchors.fill: parent }
+
+        ColumnLayout {
+          id: settingsCol
+          anchors.fill: parent
+          anchors.margins: Style.space(20)
+          spacing: Style.space(14)
+
+          // Header
+          RowLayout {
+            Layout.fillWidth: true
+
+            Text {
+              textFormat: Text.PlainText
+              Layout.fillWidth: true
+              text: "󰒓  " + tr("settings.title")
+              color: Commons.Color.foreground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.title
+              font.bold: true
+            }
+
+            Button {
+              bordered: true
+              text: tr("action.close")
+              onClicked: win.closeSettings()
+            }
+          }
+
+          PanelSeparator { Layout.fillWidth: true }
+
+          // Mode toggle
+          ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+
+            Text {
+              textFormat: Text.PlainText
+              text: tr("settings.mode")
+              color: Qt.darker(Commons.Color.foreground, 1.35)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              Button {
+                Layout.fillWidth: true
+                bordered: true
+                selected: !win.draftSplitFolders
+                text: (!win.draftSplitFolders ? "✓  " : "") + tr("settings.single")
+                onClicked: win.draftSplitFolders = false
+              }
+
+              Button {
+                Layout.fillWidth: true
+                bordered: true
+                selected: win.draftSplitFolders
+                text: (win.draftSplitFolders ? "✓  " : "") + tr("settings.split")
+                onClicked: win.draftSplitFolders = true
+              }
+            }
+          }
+
+          // Combined folder input
+          ColumnLayout {
+            Layout.fillWidth: true
+            visible: !win.draftSplitFolders
+            spacing: Style.space(6)
+
+            Text {
+              textFormat: Text.PlainText
+              text: tr("settings.destDir")
+              color: Commons.Color.foreground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              TextField {
+                id: destInput
+                Layout.fillWidth: true
+                text: win.destDir
+              }
+
+              Button {
+                bordered: true
+                text: tr("action.browse")
+                onClicked: win.browseFolder("dest")
+              }
+            }
+          }
+
+          // JPG folder input
+          ColumnLayout {
+            Layout.fillWidth: true
+            visible: win.draftSplitFolders
+            spacing: Style.space(6)
+
+            Text {
+              textFormat: Text.PlainText
+              text: tr("settings.jpgDir")
+              color: Commons.Color.foreground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              TextField {
+                id: jpgInput
+                Layout.fillWidth: true
+                text: win.jpgDir
+              }
+
+              Button {
+                bordered: true
+                text: tr("action.browse")
+                onClicked: win.browseFolder("jpg")
+              }
+            }
+          }
+
+          // RAW folder input
+          ColumnLayout {
+            Layout.fillWidth: true
+            visible: win.draftSplitFolders
+            spacing: Style.space(6)
+
+            Text {
+              textFormat: Text.PlainText
+              text: tr("settings.rawDir")
+              color: Commons.Color.foreground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(8)
+
+              TextField {
+                id: rawInput
+                Layout.fillWidth: true
+                text: win.rawDir
+              }
+
+              Button {
+                bordered: true
+                text: tr("action.browse")
+                onClicked: win.browseFolder("raw")
+              }
+            }
+          }
+
+          PanelSeparator { Layout.fillWidth: true }
+
+          // Footer buttons
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+
+            Button {
+              bordered: true
+              text: tr("action.reset")
+              onClicked: win.resetSettingsDefaults()
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Button {
+              bordered: true
+              text: tr("action.close")
+              onClicked: win.closeSettings()
+            }
+
+            Button {
+              bordered: true
+              selected: true
+              text: tr("action.save")
+              onClicked: win.applySettings()
+            }
+          }
         }
       }
     }
