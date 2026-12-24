@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "om-system-wifi",
+  "id": "io.github.xkalin1990.om-system-wifi",
   "name": "OM-SYSTEM WIFI",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Xkalin1990",
   "license": "MIT",
   "description": "Connect to OM System and compatible Olympus cameras over Wi-Fi to browse, preview, and download photos.",

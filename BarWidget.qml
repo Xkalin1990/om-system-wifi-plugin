@@ -8,7 +8,7 @@ import qs.Ui
 
 BarWidget {
   id: root
-  moduleName: "om-system-wifi"
+  moduleName: "io.github.xkalin1990.om-system-wifi"
   implicitWidth: root.vertical ? root.barSize : button.implicitWidth
   implicitHeight: root.vertical ? Math.max(button.implicitHeight, root.barSize) : root.barSize
 
