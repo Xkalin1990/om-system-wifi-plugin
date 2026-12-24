@@ -1,7 +1,7 @@
 {
-  "title": "OM-3 Wi-Fi",
-  "tooltip.idle": "OM-3 Wi-Fi (click to open, right-click for browser)",
-  "tooltip.found": "OM-3 found: %1",
+  "title": "OM-SYSTEM WIFI",
+  "tooltip.idle": "OM-SYSTEM WIFI (click to open, right-click for browser)",
+  "tooltip.found": "Camera found: %1",
   "tooltip.connected": "Connected to %1",
   "status.checking": "Checking Wi-Fi…",
   "status.connected": "Connected",
@@ -45,8 +45,8 @@
   "action.prev": "Previous",
   "action.next": "Next",
   "password.placeholder": "Camera Wi-Fi password",
-  "gallery.title": "OM-3 Photo Browser",
-  "gallery.empty": "Connect to your OM-3 Wi-Fi and click Refresh to load photos.",
+  "gallery.title": "OM-SYSTEM WIFI Photo Browser",
+  "gallery.empty": "Connect to your camera Wi-Fi and click Refresh to load photos.",
   "gallery.loading": "Loading photo list…",
   "gallery.downloading": "Downloading %1…",
   "gallery.downloaded": {

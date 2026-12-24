@@ -8,11 +8,11 @@ import qs.Ui
 
 BarWidget {
   id: root
-  moduleName: "mario.om3"
+  moduleName: "mario.om-system-wifi"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  readonly property string helperPath: Qt.resolvedUrl("scripts/om3_cli.py").toString().replace(/^file:\/\//, "")
+  readonly property string helperPath: Qt.resolvedUrl("scripts/om_system_wifi_cli.py").toString().replace(/^file:\/\//, "")
 
   // UI state (avoid colliding with Item property names)
   property bool popupOpen: false
@@ -24,9 +24,9 @@ BarWidget {
   property string activeSsid: ""
   property string cameraSsid: ""
   property string cameraModel: ""
-  property string destDir: Quickshell.env("HOME") + "/Pictures/OM-3"
-  property string jpgDir: Quickshell.env("HOME") + "/Pictures/OM-3/JPG"
-  property string rawDir: Quickshell.env("HOME") + "/Pictures/OM-3/RAW"
+  property string destDir: Quickshell.env("HOME") + "/Pictures/OM-System"
+  property string jpgDir: Quickshell.env("HOME") + "/Pictures/OM-System/JPG"
+  property string rawDir: Quickshell.env("HOME") + "/Pictures/OM-System/RAW"
   property bool splitFolders: false
   property string errorMessage: ""
   property string statusNote: ""
@@ -110,7 +110,7 @@ BarWidget {
       passwordField.text = ""
       root.isConnected = !!data.connected
       root.onCameraWifi = true
-      root.cameraModel = data.model || "OM-3"
+      root.cameraModel = data.model || "OM-System"
       root.activeSsid = data.ssid || ssid
       root.checkStatus(false)
     })
@@ -198,9 +198,9 @@ BarWidget {
     text: "󰄀"
     active: root.effectiveConnected
     tooltipText: root.effectiveConnected
-      ? root.sanitizeText(strings.t("tooltip.connected").arg(root.activeSsid || "OM-3"))
+      ? root.sanitizeText(strings.t("tooltip.connected").arg(root.activeSsid || "OM-System"))
       : root.effectiveFound
-        ? root.sanitizeText(strings.t("tooltip.found").arg(root.cameraSsid || "OM-3"))
+        ? root.sanitizeText(strings.t("tooltip.found").arg(root.cameraSsid || "OM-System"))
         : strings.t("tooltip.idle")
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) {

@@ -12,9 +12,9 @@ FloatingWindow {
 
   property bool open: false
   property string helperPath: ""
-  property string destDir: Quickshell.env("HOME") + "/Pictures/OM-3"
-  property string jpgDir: Quickshell.env("HOME") + "/Pictures/OM-3/JPG"
-  property string rawDir: Quickshell.env("HOME") + "/Pictures/OM-3/RAW"
+  property string destDir: Quickshell.env("HOME") + "/Pictures/OM-System"
+  property string jpgDir: Quickshell.env("HOME") + "/Pictures/OM-System/JPG"
+  property string rawDir: Quickshell.env("HOME") + "/Pictures/OM-System/RAW"
   property bool splitFolders: false
   property bool cameraConnected: false
   property string cameraModel: ""
@@ -26,7 +26,7 @@ FloatingWindow {
   signal settingsSaved(bool splitVal, string destPath, string jpgPath, string rawPath)
 
   visible: open
-  title: strings ? strings.t("gallery.title") : "OM-3 Photo Browser"
+  title: strings ? strings.t("gallery.title") : "OM-SYSTEM WIFI Photo Browser"
   color: Commons.Color.background
   implicitWidth: 1040
   implicitHeight: 720
@@ -203,7 +203,7 @@ FloatingWindow {
   }
 
   function applySettings() {
-    var d = destInput.text.trim() || (Quickshell.env("HOME") + "/Pictures/OM-3")
+    var d = destInput.text.trim() || (Quickshell.env("HOME") + "/Pictures/OM-System")
     var j = jpgInput.text.trim() || (d + "/JPG")
     var r = rawInput.text.trim() || (d + "/RAW")
     win.settingsSaved(draftSplitFolders, d, j, r)
@@ -213,7 +213,7 @@ FloatingWindow {
   }
 
   function resetSettingsDefaults() {
-    var base = Quickshell.env("HOME") + "/Pictures/OM-3"
+    var base = Quickshell.env("HOME") + "/Pictures/OM-System"
     draftSplitFolders = false
     destInput.text = base
     jpgInput.text = base + "/JPG"

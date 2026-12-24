@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OM System OM-3 Wi-Fi helper for the mario.om3 Omarchy shell plugin."""
+"""OM-SYSTEM WIFI helper for the mario.om-system-wifi Omarchy shell plugin."""
 
 from __future__ import annotations
 
@@ -24,12 +24,12 @@ except ImportError:
 
 CAMERA_HOST = "http://192.168.0.10"
 HEADERS = {"User-Agent": "OI.Share v2"}
-CACHE_DIR = Path.home() / ".cache" / "om3-plugin"
+CACHE_DIR = Path.home() / ".cache" / "om-system-wifi"
 THUMBS_DIR = CACHE_DIR / "thumbs"
 PREVIEWS_DIR = CACHE_DIR / "previews"
 PREV_WIFI_FILE = CACHE_DIR / "prev_wifi"
 SETTINGS_FILE = CACHE_DIR / "settings.json"
-DEFAULT_DEST = Path.home() / "Pictures" / "OM-3"
+DEFAULT_DEST = Path.home() / "Pictures" / "OM-System"
 
 MAX_LIST_BYTES = 4 * 1024 * 1024       # 4 MB
 MAX_THUMB_BYTES = 8 * 1024 * 1024      # 8 MB
@@ -326,7 +326,7 @@ def cmd_status(args: argparse.Namespace) -> None:
         "activeSsid": active_ssid,
         "onCameraWifi": on_camera_wifi,
         "connected": cam_info is not None,
-        "model": (cam_info or {}).get("model", "OM-3" if cam_info else ""),
+        "model": (cam_info or {}).get("model", "OM-System" if cam_info else ""),
         "cameras": cameras,
         "savedSsids": saved_ssids,
         "prevWifi": prev_wifi,
@@ -368,7 +368,7 @@ def cmd_connect(args: argparse.Namespace) -> None:
         "ok": True,
         "ssid": ssid,
         "connected": cam_info is not None,
-        "model": (cam_info or {}).get("model", "OM-3"),
+        "model": (cam_info or {}).get("model", "OM-System"),
     })
 
 
@@ -621,7 +621,7 @@ def cmd_set_config(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="OM-3 Wi-Fi helper")
+    parser = argparse.ArgumentParser(description="OM-SYSTEM WIFI helper")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_status = sub.add_parser("status")
