@@ -304,10 +304,34 @@ BarWidget {
           textFormat: Text.PlainText
           width: parent.width
           elide: Text.ElideMiddle
-          text: strings.t("status.dest").arg(root.destDir)
+          text: root.splitFolders
+            ? strings.t("status.destSplit").arg(root.destDir)
+            : strings.t("status.dest").arg(root.destDir)
           color: Qt.darker(Commons.Color.popups.text, 1.4)
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
+        }
+      }
+
+      // Split RAW/JPG folder toggle right in the popup card
+      RowLayout {
+        width: parent.width
+        spacing: Style.space(8)
+
+        Text {
+          textFormat: Text.PlainText
+          Layout.fillWidth: true
+          text: strings.t("action.splitFolders")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+
+        Button {
+          bordered: true
+          selected: root.splitFolders
+          text: root.splitFolders ? "✓ On" : "Off"
+          onClicked: root.setSplitFolders(!root.splitFolders)
         }
       }
 
