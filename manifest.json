@@ -4,6 +4,7 @@
   "name": "OM-SYSTEM WIFI",
   "version": "1.0.0",
   "author": "Xkalin1990",
+  "license": "MIT",
   "description": "Connect to OM System and compatible Olympus cameras over Wi-Fi to browse, preview, and download photos.",
   "kinds": [
     "bar-widget"

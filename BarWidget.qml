@@ -9,8 +9,8 @@ import qs.Ui
 BarWidget {
   id: root
   moduleName: "om-system-wifi"
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: root.vertical ? root.barSize : button.implicitWidth
+  implicitHeight: root.vertical ? Math.max(button.implicitHeight, root.barSize) : root.barSize
 
   readonly property string helperPath: Qt.resolvedUrl("scripts/om_system_wifi_cli.py").toString().replace(/^file:\/\//, "")
 
@@ -193,7 +193,14 @@ BarWidget {
 
   WidgetButton {
     id: button
-    anchors.fill: parent
+    width: root.vertical ? root.barSize : implicitWidth
+    height: root.vertical ? Math.max(implicitHeight, root.barSize) : root.barSize
+    anchors.left: !root.vertical && root.fixedEdge === "start" ? parent.left : undefined
+    anchors.right: !root.vertical && root.fixedEdge === "end" ? parent.right : undefined
+    anchors.top: root.vertical && root.fixedEdge === "start" ? parent.top : undefined
+    anchors.bottom: root.vertical && root.fixedEdge === "end" ? parent.bottom : undefined
+    anchors.horizontalCenter: root.vertical || root.fixedEdge === "center" ? parent.horizontalCenter : undefined
+    anchors.verticalCenter: !root.vertical || root.fixedEdge === "center" ? parent.verticalCenter : undefined
     bar: root.bar
     text: "󰄀"
     active: root.effectiveConnected
