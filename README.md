@@ -10,7 +10,7 @@ An Omarchy shell bar plugin and floating photo browser for connecting directly t
   - **Ctrl+click** any card to toggle selection directly.
   - **Shift+click** to select a range of photos.
   - Click the corner check pill, or press `Space` while previewing.
-- **Preview & transfer:** Full-window preview overlay with keyboard navigation (`←`/`→`, `Space`, `Esc`), single-file download, streaming per-file progress bar, and completion toast.
+- **Preview & transfer:** Full-window preview overlay with keyboard navigation (`←`/`→`, `Space`, `Esc`), single-file download, optional **Split RAW/JPG** toggle (saves to `JPG/` and `RAW/` subfolders, persisted across reloads), streaming per-file progress bar, and completion toast.
 
 ## Requirements
 - Omarchy shell (Quickshell)

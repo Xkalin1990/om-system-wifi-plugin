@@ -25,6 +25,7 @@ BarWidget {
   property string cameraSsid: ""
   property string cameraModel: ""
   property string destDir: Quickshell.env("HOME") + "/Pictures/OM-3"
+  property bool splitFolders: false
   property string errorMessage: ""
   property string statusNote: ""
   property var foundCameras: []
@@ -69,6 +70,7 @@ BarWidget {
       root.foundCameras = data.cameras || []
       root.savedSsids = data.savedSsids || []
       if (data.defaultDest) root.destDir = data.defaultDest
+      if (data.splitFolders !== undefined) root.splitFolders = !!data.splitFolders
       if (root.foundCameras.length > 0 && !root.cameraSsid) {
         root.cameraSsid = root.foundCameras[0].ssid
       }
@@ -121,6 +123,11 @@ BarWidget {
       }
       root.checkStatus(false)
     })
+  }
+
+  function setSplitFolders(enabledVal) {
+    root.splitFolders = enabledVal
+    runHelper(["set-config", "--split-folders", enabledVal ? "true" : "false"], null)
   }
 
   function openBrowser() {
@@ -375,10 +382,12 @@ BarWidget {
     open: root.browserOpen
     helperPath: root.helperPath
     destDir: root.destDir
+    splitFolders: root.splitFolders
     cameraConnected: root.isConnected
     cameraModel: root.cameraModel
     strings: strings
     onCloseRequested: root.browserOpen = false
     onConnectionCheckRequested: root.checkStatus(false)
+    onSplitFoldersToggled: function(val) { root.setSplitFolders(val) }
   }
 }

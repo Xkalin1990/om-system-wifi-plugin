@@ -10,6 +10,8 @@
   "status.wifi": "Wi-Fi: %1",
   "status.model": "Model: %1",
   "status.dest": "Save to: %1",
+  "status.destSplit": "Save to: %1/JPG  ·  %1/RAW",
+  "action.splitFolders": "Split RAW/JPG",
   "action.scan": "Scan",
   "action.connect": "Connect",
   "action.disconnect": "Disconnect",

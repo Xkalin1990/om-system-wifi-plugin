@@ -13,12 +13,14 @@ FloatingWindow {
   property bool open: false
   property string helperPath: ""
   property string destDir: Quickshell.env("HOME") + "/Pictures/OM-3"
+  property bool splitFolders: false
   property bool cameraConnected: false
   property string cameraModel: ""
   property var strings: null
 
   signal closeRequested()
   signal connectionCheckRequested()
+  signal splitFoldersToggled(bool enabledVal)
 
   visible: open
   title: strings ? strings.t("gallery.title") : "OM-3 Photo Browser"
@@ -206,7 +208,10 @@ FloatingWindow {
     statusMessage = tr("gallery.downloading").arg(paths.length)
     dlProc._lastDone = null
     dlProc._err = ""
-    dlProc.command = ["python3", helperPath, "download", "--stream", "--dest", destDir, "--paths"].concat(paths)
+    var args = ["python3", helperPath, "download", "--stream"]
+    if (win.splitFolders) args.push("--split-folders")
+    args.push("--dest", destDir, "--paths")
+    dlProc.command = args.concat(paths)
     dlProc.running = true
   }
 
@@ -491,6 +496,12 @@ FloatingWindow {
           font.pixelSize: Style.font.caption
         }
 
+        Button {
+          bordered: true
+          selected: win.splitFolders
+          text: (win.splitFolders ? "✓ " : "") + tr("action.splitFolders")
+          onClicked: win.splitFoldersToggled(!win.splitFolders)
+        }
         Button {
           bordered: true
           selected: win.selectMode
@@ -818,7 +829,9 @@ FloatingWindow {
         textFormat: Text.PlainText
         Layout.fillWidth: true
         elide: Text.ElideMiddle
-        text: tr("status.dest").arg(win.destDir)
+        text: win.splitFolders
+          ? tr("status.destSplit").arg(win.destDir)
+          : tr("status.dest").arg(win.destDir)
         color: Qt.darker(Commons.Color.foreground, 1.6)
         font.family: Style.font.family
         font.pixelSize: Math.max(10, Style.font.caption - 1)

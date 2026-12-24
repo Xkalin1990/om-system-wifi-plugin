@@ -28,6 +28,7 @@ CACHE_DIR = Path.home() / ".cache" / "om3-plugin"
 THUMBS_DIR = CACHE_DIR / "thumbs"
 PREVIEWS_DIR = CACHE_DIR / "previews"
 PREV_WIFI_FILE = CACHE_DIR / "prev_wifi"
+SETTINGS_FILE = CACHE_DIR / "settings.json"
 DEFAULT_DEST = Path.home() / "Pictures" / "OM-3"
 
 MAX_LIST_BYTES = 4 * 1024 * 1024       # 4 MB
@@ -38,6 +39,26 @@ MAX_ITEMS = 5000
 
 SAFE_SSID_RE = re.compile(r"^OM-\d+-[A-Za-z0-9_-]+$|^OLYMPUS", re.IGNORECASE)
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def load_settings() -> dict[str, Any]:
+    defaults: dict[str, Any] = {"splitFolders": False}
+    if not SETTINGS_FILE.exists():
+        return defaults
+    try:
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            defaults["splitFolders"] = bool(data.get("splitFolders", False))
+    except Exception:
+        pass
+    return defaults
+
+
+def save_settings(split_folders: bool) -> dict[str, Any]:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    data = {"splitFolders": bool(split_folders)}
+    SETTINGS_FILE.write_text(json.dumps(data), encoding="utf-8")
+    return data
 
 
 def emit(data: dict[str, Any], code: int = 0) -> None:
@@ -277,6 +298,7 @@ def cmd_status(args: argparse.Namespace) -> None:
         pass
     prev_wifi = PREV_WIFI_FILE.read_text(encoding="utf-8").strip() if PREV_WIFI_FILE.exists() else ""
     saved_ssids = [c["ssid"] for c in cameras if has_saved_profile(c["ssid"])]
+    settings = load_settings()
     emit({
         "ok": True,
         "activeSsid": active_ssid,
@@ -287,6 +309,7 @@ def cmd_status(args: argparse.Namespace) -> None:
         "savedSsids": saved_ssids,
         "prevWifi": prev_wifi,
         "defaultDest": str(DEFAULT_DEST),
+        "splitFolders": settings["splitFolders"],
     })
 
 
@@ -445,6 +468,7 @@ def cmd_download(args: argparse.Namespace) -> None:
         emit({"ok": False, "error": "Python requests library is not installed."}, 1)
     dest = Path(args.dest).expanduser().resolve()
     dest.mkdir(parents=True, exist_ok=True)
+    split_folders = bool(args.split_folders)
     downloaded: list[str] = []
     errors: list[dict[str, str]] = []
     total = len(args.paths)
@@ -457,8 +481,16 @@ def cmd_download(args: argparse.Namespace) -> None:
         if not SAFE_NAME_RE.match(name):
             errors.append({"path": rpath, "error": "Unsafe filename"})
             continue
-        target = (dest / name).resolve()
-        if target.parent != dest:
+        ext = posixpath.splitext(name)[1].lower()
+        target_dir = dest
+        if split_folders:
+            if ext in {".orf", ".ori"}:
+                target_dir = (dest / "RAW").resolve()
+            elif ext in {".jpg", ".jpeg"}:
+                target_dir = (dest / "JPG").resolve()
+            target_dir.mkdir(parents=True, exist_ok=True)
+        target = (target_dir / name).resolve()
+        if target.parent != target_dir:
             errors.append({"path": rpath, "error": "Destination escape blocked"})
             continue
         if args.stream:
@@ -491,9 +523,15 @@ def cmd_download(args: argparse.Namespace) -> None:
         "event": "done",
         "ok": len(errors) == 0 or len(downloaded) > 0,
         "dest": str(dest),
+        "splitFolders": split_folders,
         "downloaded": downloaded,
         "errors": errors,
     })
+
+
+def cmd_set_config(args: argparse.Namespace) -> None:
+    data = save_settings(args.split_folders == "true")
+    emit({"ok": True, **data})
 
 
 def main() -> None:
@@ -529,8 +567,13 @@ def main() -> None:
     p_dl = sub.add_parser("download")
     p_dl.add_argument("--dest", default=str(DEFAULT_DEST))
     p_dl.add_argument("--stream", action="store_true")
+    p_dl.add_argument("--split-folders", action="store_true")
     p_dl.add_argument("--paths", nargs="+", required=True)
     p_dl.set_defaults(func=cmd_download)
+
+    p_cfg = sub.add_parser("set-config")
+    p_cfg.add_argument("--split-folders", choices=["true", "false"], required=True)
+    p_cfg.set_defaults(func=cmd_set_config)
 
     args = parser.parse_args()
     args.func(args)
