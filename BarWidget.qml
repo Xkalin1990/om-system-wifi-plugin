@@ -1,0 +1,384 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+
+BarWidget {
+  id: root
+  moduleName: "mario.om3"
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  readonly property string helperPath: Qt.resolvedUrl("scripts/om3_cli.py").toString().replace(/^file:\/\//, "")
+
+  // UI state (avoid colliding with Item property names)
+  property bool popupOpen: false
+  property bool browserOpen: false
+  property bool busy: false
+  property bool isConnected: false
+  property bool onCameraWifi: false
+  property bool needPassword: false
+  property string activeSsid: ""
+  property string cameraSsid: ""
+  property string cameraModel: ""
+  property string destDir: Quickshell.env("HOME") + "/Pictures/OM-3"
+  property string errorMessage: ""
+  property string statusNote: ""
+  property var foundCameras: []
+  property var savedSsids: []
+
+  // Preview-friendly flags (used by `omarchy agent look plugin --set ...`)
+  property bool previewConnected: false
+  property bool previewFound: false
+
+  readonly property bool effectiveConnected: isConnected || previewConnected
+  readonly property bool effectiveFound: foundCameras.length > 0 || previewFound
+
+  function close() { popupOpen = false }
+
+  function sanitizeText(val) {
+    return String(val || "").replace(/[<>]/g, "")
+  }
+
+  function runHelper(args, onDone) {
+    if (helperProc.running) return
+    helperProc._callback = onDone || null
+    helperProc._buf = ""
+    helperProc.command = ["python3", root.helperPath].concat(args)
+    helperProc.running = true
+  }
+
+  function checkStatus(rescan) {
+    busy = true
+    errorMessage = ""
+    var args = ["status"]
+    if (rescan) args.push("--rescan")
+    runHelper(args, function(ok, data, rawErr) {
+      busy = false
+      if (!ok || !data) {
+        errorMessage = rawErr || strings.t("status.offline")
+        return
+      }
+      root.activeSsid = data.activeSsid || ""
+      root.onCameraWifi = !!data.onCameraWifi
+      root.isConnected = !!data.connected
+      root.cameraModel = data.model || ""
+      root.foundCameras = data.cameras || []
+      root.savedSsids = data.savedSsids || []
+      if (data.defaultDest) root.destDir = data.defaultDest
+      if (root.foundCameras.length > 0 && !root.cameraSsid) {
+        root.cameraSsid = root.foundCameras[0].ssid
+      }
+      if (root.isConnected) {
+        root.needPassword = false
+      }
+    })
+  }
+
+  function connectCamera(passwordText) {
+    var ssid = root.cameraSsid || (root.foundCameras.length > 0 ? root.foundCameras[0].ssid : "")
+    busy = true
+    errorMessage = ""
+    statusNote = ""
+    var args = ["connect"]
+    if (ssid) {
+      args.push("--ssid")
+      args.push(ssid)
+    }
+    if (passwordText && passwordText.length > 0) {
+      args.push("--password")
+      args.push(passwordText)
+    }
+    runHelper(args, function(ok, data, rawErr) {
+      busy = false
+      if (!ok || !data || !data.ok) {
+        root.needPassword = !!(data && data.needPassword)
+        root.errorMessage = (data && data.error) ? data.error : (rawErr || "Connection failed")
+        return
+      }
+      root.needPassword = false
+      passwordField.text = ""
+      root.isConnected = !!data.connected
+      root.onCameraWifi = true
+      root.cameraModel = data.model || "OM-3"
+      root.activeSsid = data.ssid || ssid
+      root.checkStatus(false)
+    })
+  }
+
+  function disconnectCamera() {
+    busy = true
+    errorMessage = ""
+    runHelper(["disconnect"], function(ok, data) {
+      busy = false
+      root.isConnected = false
+      root.onCameraWifi = false
+      if (data && data.reconnectedTo) {
+        root.statusNote = strings.t("status.wifi").arg(data.reconnectedTo)
+      }
+      root.checkStatus(false)
+    })
+  }
+
+  function openBrowser() {
+    root.popupOpen = false
+    root.browserOpen = true
+    galleryWindow.refreshPhotos()
+  }
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  Process {
+    id: helperProc
+    property var _callback: null
+    property string _buf: ""
+    stdout: SplitParser {
+      onRead: function(line) {
+        helperProc._buf += line + "\n"
+      }
+    }
+    stderr: SplitParser {
+      onRead: function(line) {
+        if (!helperProc._err) helperProc._err = ""
+        helperProc._err += line + "\n"
+      }
+    }
+    property string _err: ""
+    onExited: function(exitCode) {
+      var parsed = null
+      try {
+        var trimmed = helperProc._buf.trim()
+        if (trimmed.length > 0) parsed = JSON.parse(trimmed)
+      } catch (e) {
+        parsed = null
+      }
+      var cb = helperProc._callback
+      var err = (helperProc._err || "").trim()
+      helperProc._callback = null
+      helperProc._buf = ""
+      helperProc._err = ""
+      if (cb) cb(exitCode === 0, parsed, err)
+    }
+  }
+
+  WidgetButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    text: "󰄀"
+    active: root.effectiveConnected
+    tooltipText: root.effectiveConnected
+      ? root.sanitizeText(strings.t("tooltip.connected").arg(root.activeSsid || "OM-3"))
+      : root.effectiveFound
+        ? root.sanitizeText(strings.t("tooltip.found").arg(root.cameraSsid || "OM-3"))
+        : strings.t("tooltip.idle")
+    onPressed: function(mouseButton) {
+      if (mouseButton === Qt.RightButton) {
+        root.openBrowser()
+      } else {
+        root.popupOpen = !root.popupOpen
+        if (root.popupOpen) {
+          root.checkStatus(false)
+        }
+      }
+    }
+  }
+
+  PopupCard {
+    id: popup
+    anchorItem: root
+    bar: root.bar
+    owner: root
+    open: root.popupOpen
+    contentWidth: popup.fittedContentWidth(Style.space(300))
+    contentHeight: popup.fittedContentHeight(column.implicitHeight)
+
+    Column {
+      id: column
+      width: parent.width
+      spacing: Style.space(10)
+
+      // Header row
+      RowLayout {
+        width: parent.width
+        spacing: Style.space(8)
+
+        Text {
+          textFormat: Text.PlainText
+          text: "󰄀"
+          color: root.effectiveConnected ? Commons.Color.accent : Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+        }
+
+        Column {
+          Layout.fillWidth: true
+          spacing: Style.space(2)
+
+          Text {
+            textFormat: Text.PlainText
+            text: strings.t("title")
+            color: Commons.Color.popups.text
+            font.family: Style.font.family
+            font.pixelSize: Style.font.subtitle
+            font.bold: true
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            text: root.busy
+              ? strings.t("status.checking")
+              : root.effectiveConnected
+                ? strings.t("status.connected")
+                : root.effectiveFound
+                  ? strings.t("status.found")
+                  : strings.t("status.offline")
+            color: root.effectiveConnected
+              ? Commons.Color.accent
+              : Qt.darker(Commons.Color.popups.text, 1.35)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+          }
+        }
+
+        Button {
+          iconText: "󰑐"
+          tooltipText: strings.t("action.scan")
+          bordered: true
+          enabled: !root.busy
+          onClicked: root.checkStatus(true)
+        }
+      }
+
+      PanelSeparator { width: parent.width }
+
+      // Details
+      Column {
+        width: parent.width
+        spacing: Style.space(4)
+
+        Text {
+          textFormat: Text.PlainText
+          visible: root.activeSsid.length > 0
+          width: parent.width
+          elide: Text.ElideRight
+          text: strings.t("status.wifi").arg(root.activeSsid)
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          visible: root.cameraSsid.length > 0 && !root.isConnected
+          width: parent.width
+          elide: Text.ElideRight
+          text: root.cameraSsid
+          color: Commons.Color.accent
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          visible: root.cameraModel.length > 0
+          width: parent.width
+          elide: Text.ElideRight
+          text: strings.t("status.model").arg(root.cameraModel)
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          width: parent.width
+          elide: Text.ElideMiddle
+          text: strings.t("status.dest").arg(root.destDir)
+          color: Qt.darker(Commons.Color.popups.text, 1.4)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+        }
+      }
+
+      // Optional password prompt (only shown if nmcli needs a passphrase)
+      TextField {
+        id: passwordField
+        visible: root.needPassword && !root.isConnected
+        width: parent.width
+        password: true
+        placeholderText: strings.t("password.placeholder")
+        foreground: Commons.Color.popups.text
+        onAccepted: root.connectCamera(passwordField.text)
+      }
+
+      // Error / note message
+      Text {
+        textFormat: Text.PlainText
+        visible: root.errorMessage.length > 0
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: root.errorMessage
+        color: Commons.Color.urgent
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        visible: root.statusNote.length > 0 && root.errorMessage.length === 0
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: root.statusNote
+        color: Qt.darker(Commons.Color.popups.text, 1.35)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+      }
+
+      // Action buttons
+      RowLayout {
+        width: parent.width
+        spacing: Style.space(8)
+
+        Button {
+          Layout.fillWidth: true
+          bordered: true
+          text: root.isConnected || root.onCameraWifi
+            ? strings.t("action.disconnect")
+            : strings.t("action.connect")
+          enabled: !root.busy && (root.isConnected || root.onCameraWifi || root.foundCameras.length > 0 || root.cameraSsid.length > 0)
+          onClicked: {
+            if (root.isConnected || root.onCameraWifi) {
+              root.disconnectCamera()
+            } else {
+              root.connectCamera(passwordField.text)
+            }
+          }
+        }
+      }
+
+      Button {
+        width: parent.width
+        bordered: true
+        selected: root.effectiveConnected
+        text: strings.t("action.openBrowser")
+        onClicked: root.openBrowser()
+      }
+    }
+  }
+
+  GalleryWindow {
+    id: galleryWindow
+    open: root.browserOpen
+    helperPath: root.helperPath
+    destDir: root.destDir
+    cameraConnected: root.isConnected
+    cameraModel: root.cameraModel
+    strings: strings
+    onCloseRequested: root.browserOpen = false
+    onConnectionCheckRequested: root.checkStatus(false)
+  }
+}

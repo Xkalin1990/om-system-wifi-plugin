@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "mario.om3",
+  "name": "OM-3 Wi-Fi",
+  "version": "1.0.0",
+  "author": "mario",
+  "description": "Connect to an OM System OM-3 camera over Wi-Fi to browse, preview, and download photos.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OM-3 Wi-Fi",
+    "description": "Browse and download photos from an OM System OM-3 over Wi-Fi.",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "title": "OM-3 Wi-Fi",
+  "tooltip.idle": "OM-3 Wi-Fi (click to open, right-click for browser)",
+  "tooltip.found": "OM-3 found: %1",
+  "tooltip.connected": "Connected to %1",
+  "status.checking": "Checking Wi-Fi…",
+  "status.connected": "Connected",
+  "status.found": "Camera in range",
+  "status.offline": "Camera not detected",
+  "status.wifi": "Wi-Fi: %1",
+  "status.model": "Model: %1",
+  "status.dest": "Save to: %1",
+  "action.scan": "Scan",
+  "action.connect": "Connect",
+  "action.disconnect": "Disconnect",
+  "action.openBrowser": "Open Photo Browser",
+  "action.refresh": "Refresh",
+  "action.download": "Download",
+  "action.downloadSelected": "Download (%1)",
+  "action.select": "Select",
+  "action.done": "Done",
+  "action.selectAll": "Select All",
+  "action.clear": "Clear",
+  "action.close": "Close",
+  "action.prev": "Previous",
+  "action.next": "Next",
+  "password.placeholder": "Camera Wi-Fi password",
+  "gallery.title": "OM-3 Photo Browser",
+  "gallery.empty": "Connect to your OM-3 Wi-Fi and click Refresh to load photos.",
+  "gallery.loading": "Loading photo list…",
+  "gallery.downloading": "Downloading %1…",
+  "gallery.downloaded": {
+    "one": "Downloaded %1 file",
+    "other": "Downloaded %1 files"
+  },
+  "gallery.photos": {
+    "one": "%1 photo",
+    "other": "%1 photos"
+  },
+  "gallery.selected": {
+    "one": "%1 selected",
+    "other": "%1 selected"
+  },
+  "filter.all": "All",
+  "filter.jpg": "JPEG",
+  "filter.raw": "RAW"
+}
